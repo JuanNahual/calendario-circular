@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calendario circular — Septiembre 2025</title>
+  <style>
+    :root{
+      --size: min(90vmin,800px);
+      --radius: calc(var(--size) / 2 - 80px);
+      --center: calc(var(--size) / 2);
+      --bg: #0f172a;
+      --card: #0b1220;
+      --accent: #38bdf8;
+      --muted: #94a3b8;
+    }
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+    body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;background:linear-gradient(180deg,#071023 0%, #07192a 100%);color:#e6eef8}
+    .card{width:var(--size);background:linear-gradient(180deg,rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:18px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+    h1{font-size:1.05rem;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    select,input{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px;color:var(--muted)}
+    svg{width:100%;height:auto;display:block}
+    .center-label{fill:#dbeafe;font-weight:700;text-anchor:middle}
+    .day{cursor:pointer}
+    .day circle{transition:transform .18s ease, fill .18s ease}
+    .day:hover circle{transform:scale(1.08)}
+    .day text{font-size:12px;fill:#e6eef8;text-anchor:middle}
+    .weekday{font-size:9px;fill:var(--muted);text-anchor:middle}
+    .today circle{stroke:var(--accent);stroke-width:3}
+    .modal{position:fixed;left:0;top:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.6)}
+    .modal .panel{background:linear-gradient(180deg,#071a2a,#02121a);padding:18px;border-radius:12px;min-width:260px;color:#dbeafe}
+    .legend{display:flex;gap:12px;align-items:center;margin-top:10px;color:var(--muted)}
+    .legend span{display:inline-flex;align-items:center;gap:6px}
+    .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+    .dot--today{background:var(--accent)}
+    @media (max-width:520px){:root{--size:92vmin}}
+  </style>
+</head>
+<body>
+  <div class="card" role="application">
+    <header>
+      <h1>Calendario circular — Septiembre 2025</h1>
+      <div class="controls">
+        <label for="year" style="font-size:12px;color:var(--muted)">Año</label>
+        <select id="year" aria-label="Seleccionar año"></select>
+        <label for="month" style="font-size:12px;color:var(--muted)">Mes</label>
+        <select id="month" aria-label="Seleccionar mes"></select>
+      </div>
+    </header>
+
+    <!-- SVG circular calendar -->
+    <svg id="svgCalendar" viewBox="0 0 800 800" role="img" aria-label="Calendario circular">
+      <defs>
+        <filter id="softShadow" x="-50%" y="-50%" width="200%" height="200%">
+          <feDropShadow dx="0" dy="6" stdDeviation="12" flood-opacity="0.25"/>
+        </filter>
+      </defs>
+
+      <!-- background circle -->
+      <g transform="translate(400,400)">
+        <circle r="320" fill="rgba(255,255,255,0.02)"/>
+        <g id="daysGroup"></g>
+
+        <!-- center label -->
+        <g id="centerGroup">
+          <text class="center-label" y="-6" font-size="20">Septiembre</text>
+          <text class="center-label" y="18" font-size="13">2025</text>
+        </g>
+      </g>
+    </svg>
+
+    <div class="legend">
+      <span><i class="dot dot--today"></i> Hoy</span>
+      <span style="color:var(--muted)">Haz clic en un día para ver la fecha</span>
+    </div>
+  </div>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true">
+    <div class="panel">
+      <div id="modalContent"></div>
+      <div style="text-align:right;margin-top:10px">
+        <button id="closeBtn" style="background:transparent;border:1px solid rgba(255,255,255,0.06);padding:6px 10px;border-radius:8px;color:var(--muted)">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Configuration ---
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const containerSize = 800;
+    const center = { x: 400, y: 400 };
+    const radius = 260; // radius for day placement
+
+    const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const weekdayNames = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+
+    const yearSelect = document.getElementById('year');
+    const monthSelect = document.getElementById('month');
+
+    // populate selects (small range around 2025)
+    const startYear = 2023; const endYear = 2028;
+    for(let y=startYear;y<=endYear;y++){ const opt=document.createElement('option');opt.value=y;opt.textContent=y; if(y===2025) opt.selected=true; yearSelect.appendChild(opt)}
+    monthNames.forEach((m,i)=>{ const opt=document.createElement('option'); opt.value=i; opt.textContent=m; if(i===8) opt.selected=true; monthSelect.appendChild(opt)})
+
+    // modal
+    const modal = document.getElementById('modal');
+    const modalContent = document.getElementById('modalContent');
+    document.getElementById('closeBtn').addEventListener('click',()=>modal.style.display='none');
+
+    function daysInMonth(year,month){ return new Date(year, month+1, 0).getDate(); }
+
+    function renderCalendar(year, month){
+      const daysGroup = document.getElementById('daysGroup');
+      daysGroup.innerHTML='';
+
+      const totalDays = daysInMonth(year, month);
+
+      // we'll arrange days evenly around the circle
+      for(let d=1; d<=totalDays; d++){
+        const angle = (d-1) / totalDays * Math.PI * 2 - Math.PI/2; // start at top
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+
+        const g = document.createElementNS(svgNS,'g');
+        g.setAttribute('class','day');
+        g.setAttribute('transform',`translate(${x},${y})`);
+
+        // background circle for day number
+        const c = document.createElementNS(svgNS,'circle');
+        c.setAttribute('r',28);
+        c.setAttribute('fill','rgba(255,255,255,0.03)');
+        c.setAttribute('filter','url(#softShadow)');
+        g.appendChild(c);
+
+        // day number
+        const t = document.createElementNS(svgNS,'text');
+        t.setAttribute('y',6);
+        t.setAttribute('class','day-num');
+        t.textContent = d;
+        g.appendChild(t);
+
+        // weekday label below day
+        const dateObj = new Date(year, month, d);
+        const weekdayText = document.createElementNS(svgNS,'text');
+        weekdayText.setAttribute('y',44);
+        weekdayText.setAttribute('class','weekday');
+        weekdayText.textContent = weekdayNames[dateObj.getDay()];
+        g.appendChild(weekdayText);
+
+        // accessibility: title
+        const title = document.createElementNS(svgNS,'title');
+        title.textContent = `${d} de ${monthNames[month]} de ${year} — ${weekdayNames[dateObj.getDay()]}`;
+        g.appendChild(title);
+
+        // mark today
+        const today = new Date();
+        const isToday = (dateObj.getFullYear()===today.getFullYear() && dateObj.getMonth()===today.getMonth() && dateObj.getDate()===today.getDate());
+        if(isToday){ g.classList.add('today'); }
+
+        // click handler
+        g.addEventListener('click',()=>{
+          modalContent.innerHTML = `<strong>${d} de ${monthNames[month]} de ${year}</strong><div style="margin-top:8px;color:var(--muted)">Día: ${weekdayNames[dateObj.getDay()]}</div>`;
+          modal.style.display = 'flex';
+        });
+
+        daysGroup.appendChild(g);
+      }
+
+      // update center label
+      document.querySelector('#centerGroup text').textContent = '';
+      // replace center with custom grouping
+      const centerGroup = document.getElementById('centerGroup');
+      centerGroup.innerHTML = `<text class='center-label' y='-10' font-size='20'>${monthNames[month]}</text><text class='center-label' y='20' font-size='13'>${year}</text>`;
+
+      // visually highlight today's dot in legend only if within selected month
+      const dot = document.querySelector('.dot--today');
+      const t = new Date();
+      if(t.getFullYear()===year && t.getMonth()===month){ dot.style.opacity=1 } else { dot.style.opacity=0.25 }
+    }
+
+    // initialize
+    renderCalendar(2025,8);
+
+    // change handlers
+    yearSelect.addEventListener('change',()=>{ renderCalendar(parseInt(yearSelect.value), parseInt(monthSelect.value)); });
+    monthSelect.addEventListener('change',()=>{ renderCalendar(parseInt(yearSelect.value), parseInt(monthSelect.value)); });
+
+    // keyboard: close modal with Esc
+    document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') modal.style.display='none'; });
+
+    // make SVG responsive: the daysGroup is transformed already, but we want pointer events to work when translated.
+    // No extra action required because clicks are bound to g elements.
+
+    // NOTE: Si querés forzar Septiembre 2025, dejá los selects en los valores por defecto (2025 y mes index 8).
+  </script>
+</body>
+</html>
